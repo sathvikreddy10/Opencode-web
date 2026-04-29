@@ -426,7 +426,7 @@ export function SessionHeader() {
                 </div>
               </Show>
               <div class="flex items-center gap-1">
-                <Show when={status()}>
+                <Show when={status() && isDesktop()}>
                   <Tooltip placement="bottom" value={language.t("status.popover.trigger")}>
                     <StatusPopover />
                   </Tooltip>
@@ -438,7 +438,7 @@ export function SessionHeader() {
                   >
                     <Button
                       variant="ghost"
-                      class="group/terminal-toggle titlebar-icon w-8 h-6 p-0 box-border shrink-0"
+                      class="group/terminal-toggle titlebar-icon w-8 h-6 p-0 box-border shrink-0 hidden md:block"
                       onClick={toggleTerminal}
                       aria-label={language.t("command.terminal.toggle")}
                       aria-expanded={view().terminal.opened()}

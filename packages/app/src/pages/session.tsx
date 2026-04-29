@@ -31,7 +31,10 @@ import { showToast } from "@opencode-ai/ui/toast"
 import { checksum } from "@opencode-ai/core/util/encode"
 import { useSearchParams } from "@solidjs/router"
 import { NewSessionView, SessionHeader } from "@/components/session"
+import FileTree from "@/components/file-tree"
 import { useComments } from "@/context/comments"
+import { getFilename } from "@opencode-ai/core/util/path"
+import { IconButton } from "@opencode-ai/ui/icon-button"
 import { getSessionPrefetch, SESSION_PREFETCH_TTL } from "@/context/global-sync/session-prefetch"
 import { useGlobalSync } from "@/context/global-sync"
 import { useLanguage } from "@/context/language"
@@ -513,10 +516,11 @@ export default function Page() {
 
   const [store, setStore] = createStore({
     messageId: undefined as string | undefined,
-    mobileTab: "session" as "session" | "changes",
+    mobileTab: "session" as "session" | "changes" | "files",
     changes: "git" as ChangeMode,
     newSessionWorktree: "main",
     deferRender: false,
+    mobileFileView: undefined as string | undefined,
   })
 
   const [followup, setFollowup] = persisted(
@@ -583,6 +587,7 @@ export default function Page() {
     return list
   })
   const mobileChanges = createMemo(() => !isDesktop() && store.mobileTab === "changes")
+  const mobileFiles = createMemo(() => !isDesktop() && store.mobileTab === "files")
   const wantsReview = createMemo(() =>
     isDesktop()
       ? desktopFileTreeOpen() || (desktopReviewOpen() && activeTab() === "review")
@@ -754,6 +759,41 @@ export default function Page() {
   }
 
   const hasScrollGesture = () => Date.now() - ui.scrollGesture < scrollGestureWindowMs
+
+  const SWIPE_THRESHOLD = 60
+  const SWIPE_MAX_VERTICAL = 50
+
+  const [swipe, setSwipe] = createStore({
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+  })
+
+  const handleTouchStart = (e: TouchEvent) => {
+    if (isDesktop()) return
+    const touch = e.touches[0]
+    if (!touch) return
+    setSwipe({ startX: touch.clientX, startY: touch.clientY, startTime: Date.now() })
+  }
+
+  const handleTouchEnd = (e: TouchEvent) => {
+    if (isDesktop()) return
+    const touch = e.changedTouches[0]
+    if (!touch) return
+    const dx = touch.clientX - swipe.startX
+    const dy = touch.clientY - swipe.startY
+    const dt = Date.now() - swipe.startTime
+    if (dt > 400) return
+    if (Math.abs(dy) > SWIPE_MAX_VERTICAL) return
+    if (Math.abs(dx) < SWIPE_THRESHOLD) return
+    if (dx < 0 && store.mobileTab === "session" && params.id) {
+      setStore("mobileTab", "changes")
+      return
+    }
+    if (dx > 0 && store.mobileTab === "changes") {
+      setStore("mobileTab", "session")
+    }
+  }
 
   const [sessionSync] = createResource(
     () => [sdk.directory, params.id] as const,
@@ -1215,6 +1255,15 @@ export default function Page() {
     setTree({ activeDiff: path, pendingDiff: path })
   }
 
+  const mobileDiffFiles = createMemo(() => reviewDiffs().map((d) => d.file))
+
+  const handleMobileFileClick = (path: string) => {
+    void file.load(path)
+    setStore("mobileFileView", path)
+  }
+
+  const closeMobileFileView = () => setStore("mobileFileView", undefined)
+
   createEffect(() => {
     const pending = tree.pendingDiff
     if (!pending) return
@@ -1302,6 +1351,17 @@ export default function Page() {
     if (sync.status === "loading") return
 
     fileTreeTab()
+    const refresh = treeDir !== dir
+    treeDir = dir
+    void (refresh ? file.tree.refresh("") : file.tree.list(""))
+  })
+
+  createEffect(() => {
+    const dir = sdk.directory
+    if (isDesktop()) return
+    if (!mobileFiles()) return
+    if (sync.status === "loading") return
+
     const refresh = treeDir !== dir
     treeDir = dir
     void (refresh ? file.tree.refresh("") : file.tree.list(""))
@@ -1798,28 +1858,43 @@ export default function Page() {
       <SessionHeader />
       <div class="flex-1 min-h-0 flex flex-col md:flex-row">
         <Show when={!isDesktop() && !!params.id}>
-          <Tabs value={store.mobileTab} class="h-auto">
-            <Tabs.List>
-              <Tabs.Trigger
-                value="session"
-                class="!w-1/2 !max-w-none"
-                classes={{ button: "w-full" }}
-                onClick={() => setStore("mobileTab", "session")}
-              >
-                {language.t("session.tab.session")}
-              </Tabs.Trigger>
-              <Tabs.Trigger
-                value="changes"
-                class="!w-1/2 !max-w-none !border-r-0"
-                classes={{ button: "w-full" }}
-                onClick={() => setStore("mobileTab", "changes")}
-              >
-                {hasReview()
-                  ? language.t("session.review.filesChanged", { count: reviewCount() })
-                  : language.t("session.review.change.other")}
-              </Tabs.Trigger>
-            </Tabs.List>
-          </Tabs>
+          <div class="shrink-0 bg-background-base border-b border-border-weaker-base z-10">
+            <Tabs value={store.mobileTab} class="h-auto">
+              <Tabs.List class="h-11">
+                <Tabs.Trigger
+                  value="session"
+                  class="!w-1/3 !max-w-none"
+                  classes={{ button: "w-full min-h-11 text-14-medium" }}
+                  onClick={() => setStore("mobileTab", "session")}
+                >
+                  {language.t("session.tab.session")}
+                </Tabs.Trigger>
+                <Tabs.Trigger
+                  value="changes"
+                  class="!w-1/3 !max-w-none"
+                  classes={{ button: "w-full min-h-11 text-14-medium" }}
+                  onClick={() => setStore("mobileTab", "changes")}
+                >
+                  <span class="flex items-center gap-1.5">
+                    {language.t("session.review.change.other")}
+                    <Show when={hasReview()}>
+                      <span class="bg-surface-info-base text-text-strong text-12-medium px-1.5 py-0.5 rounded-full">
+                        {reviewCount()}
+                      </span>
+                    </Show>
+                  </span>
+                </Tabs.Trigger>
+                <Tabs.Trigger
+                  value="files"
+                  class="!w-1/3 !max-w-none !border-r-0"
+                  classes={{ button: "w-full min-h-11 text-14-medium" }}
+                  onClick={() => setStore("mobileTab", "files")}
+                >
+                  {language.t("session.files.all")}
+                </Tabs.Trigger>
+              </Tabs.List>
+            </Tabs>
+          </div>
         </Show>
 
         {/* Session panel */}
@@ -1832,51 +1907,67 @@ export default function Page() {
           style={{
             width: sessionPanelWidth(),
           }}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
         >
           <div class="flex-1 min-h-0 overflow-hidden">
             <Switch>
               <Match when={params.id}>
                 <Show when={messagesReady()}>
-                  <MessageTimeline
-                    mobileChanges={mobileChanges()}
-                    mobileFallback={reviewContent({
-                      diffStyle: "unified",
-                      classes: {
-                        root: "pb-8",
-                        header: "px-4",
-                        container: "px-4",
-                      },
-                      loadingClass: "px-4 py-4 text-text-weak",
-                      emptyClass: "h-full pb-64 -mt-4 flex flex-col items-center justify-center text-center gap-6",
-                    })}
-                    actions={actions}
-                    scroll={ui.scroll}
-                    onResumeScroll={resumeScroll}
-                    setScrollRef={setScrollRef}
-                    onScheduleScrollState={scheduleScrollState}
-                    onAutoScrollHandleScroll={autoScroll.handleScroll}
-                    onMarkScrollGesture={markScrollGesture}
-                    hasScrollGesture={hasScrollGesture}
-                    onUserScroll={markUserScroll}
-                    onTurnBackfillScroll={historyWindow.onScrollerScroll}
-                    onAutoScrollInteraction={autoScroll.handleInteraction}
-                    centered={centered()}
-                    setContentRef={(el) => {
-                      content = el
-                      autoScroll.contentRef(el)
+                  <Show
+                    when={!mobileFiles()}
+                    fallback={
+                      <div class="h-full overflow-auto bg-background-stronger px-3 pt-3">
+                        <FileTree
+                          path=""
+                          modified={mobileDiffFiles()}
+                          draggable={false}
+                          onFileClick={(node) => handleMobileFileClick(node.path)}
+                        />
+                      </div>
+                    }
+                  >
+                    <MessageTimeline
+                      mobileChanges={mobileChanges()}
+                      mobileFallback={reviewContent({
+                        diffStyle: "unified",
+                        classes: {
+                          root: "pb-8",
+                          header: "px-4",
+                          container: "px-4",
+                        },
+                        loadingClass: "px-4 py-4 text-text-weak",
+                        emptyClass: "h-full pb-64 -mt-4 flex flex-col items-center justify-center text-center gap-6",
+                      })}
+                      actions={actions}
+                      scroll={ui.scroll}
+                      onResumeScroll={resumeScroll}
+                      setScrollRef={setScrollRef}
+                      onScheduleScrollState={scheduleScrollState}
+                      onAutoScrollHandleScroll={autoScroll.handleScroll}
+                      onMarkScrollGesture={markScrollGesture}
+                      hasScrollGesture={hasScrollGesture}
+                      onUserScroll={markUserScroll}
+                      onTurnBackfillScroll={historyWindow.onScrollerScroll}
+                      onAutoScrollInteraction={autoScroll.handleInteraction}
+                      centered={centered()}
+                      setContentRef={(el) => {
+                        content = el
+                        autoScroll.contentRef(el)
 
-                      const root = scroller
-                      if (root) scheduleScrollState(root)
-                    }}
-                    turnStart={historyWindow.turnStart()}
-                    historyMore={historyMore()}
-                    historyLoading={historyLoading()}
-                    onLoadEarlier={() => {
-                      void historyWindow.loadAndReveal()
-                    }}
-                    renderedUserMessages={historyWindow.renderedUserMessages()}
-                    anchor={anchor}
-                  />
+                        const root = scroller
+                        if (root) scheduleScrollState(root)
+                      }}
+                      turnStart={historyWindow.turnStart()}
+                      historyMore={historyMore()}
+                      historyLoading={historyLoading()}
+                      onLoadEarlier={() => {
+                        void historyWindow.loadAndReveal()
+                      }}
+                      renderedUserMessages={historyWindow.renderedUserMessages()}
+                      anchor={anchor}
+                    />
+                  </Show>
                 </Show>
               </Match>
               <Match when={true}>
@@ -1885,55 +1976,57 @@ export default function Page() {
             </Switch>
           </div>
 
-          <SessionComposerRegion
-            state={composer}
-            ready={!store.deferRender && messagesReady()}
-            centered={centered()}
-            inputRef={(el) => {
-              inputRef = el
-            }}
-            newSessionWorktree={newSessionWorktree()}
-            onNewSessionWorktreeReset={() => setStore("newSessionWorktree", "main")}
-            onSubmit={() => {
-              comments.clear()
-              resumeScroll()
-            }}
-            onResponseSubmit={resumeScroll}
-            followup={
-              params.id && !isChildSession()
-                ? {
-                    queue: queueEnabled,
-                    items: followupDock(),
-                    sending: sendingFollowup(),
-                    edit: editingFollowup(),
-                    onQueue: queueFollowup,
-                    onAbort: () => {
-                      const id = params.id
-                      if (!id) return
-                      setFollowup("paused", id, true)
-                    },
-                    onSend: (id) => {
-                      void sendFollowup(params.id!, id, { manual: true })
-                    },
-                    onEdit: editFollowup,
-                    onEditLoaded: clearFollowupEdit,
-                  }
-                : undefined
-            }
-            revert={
-              rolled().length > 0
-                ? {
-                    items: rolled(),
-                    restoring: restoring(),
-                    disabled: reverting(),
-                    onRestore: restore,
-                  }
-                : undefined
-            }
-            setPromptDockRef={(el) => {
-              promptDock = el
-            }}
-          />
+          <Show when={isDesktop() || store.mobileTab === "session"}>
+            <SessionComposerRegion
+              state={composer}
+              ready={!store.deferRender && messagesReady()}
+              centered={centered()}
+              inputRef={(el) => {
+                inputRef = el
+              }}
+              newSessionWorktree={newSessionWorktree()}
+              onNewSessionWorktreeReset={() => setStore("newSessionWorktree", "main")}
+              onSubmit={() => {
+                comments.clear()
+                resumeScroll()
+              }}
+              onResponseSubmit={resumeScroll}
+              followup={
+                params.id && !isChildSession()
+                  ? {
+                      queue: queueEnabled,
+                      items: followupDock(),
+                      sending: sendingFollowup(),
+                      edit: editingFollowup(),
+                      onQueue: queueFollowup,
+                      onAbort: () => {
+                        const id = params.id
+                        if (!id) return
+                        setFollowup("paused", id, true)
+                      },
+                      onSend: (id) => {
+                        void sendFollowup(params.id!, id, { manual: true })
+                      },
+                      onEdit: editFollowup,
+                      onEditLoaded: clearFollowupEdit,
+                    }
+                  : undefined
+              }
+              revert={
+                rolled().length > 0
+                  ? {
+                      items: rolled(),
+                      restoring: restoring(),
+                      disabled: reverting(),
+                      onRestore: restore,
+                    }
+                  : undefined
+              }
+              setPromptDockRef={(el) => {
+                promptDock = el
+              }}
+            />
+          </Show>
 
           <Show when={desktopReviewOpen()}>
             <div onPointerDown={() => size.start()}>
@@ -1966,7 +2059,43 @@ export default function Page() {
         />
       </div>
 
-      <TerminalPanel />
+      <Show when={isDesktop()}>
+        <TerminalPanel />
+      </Show>
+
+      <Show when={store.mobileFileView} keyed>
+        {(path) => (
+          <div class="fixed inset-0 z-[100] bg-background-base flex flex-col md:hidden">
+            <div class="h-12 shrink-0 flex items-center gap-2 px-3 border-b border-border-weaker-base bg-background-base">
+              <IconButton
+                icon="chevron-left"
+                variant="ghost"
+                class="size-10"
+                onClick={closeMobileFileView}
+                aria-label={language.t("common.goBack")}
+              />
+              <span class="text-14-medium text-text-strong truncate flex-1 min-w-0">
+                {getFilename(path)}
+              </span>
+            </div>
+            <div class="flex-1 min-h-0 overflow-auto p-4">
+              <Show
+                when={file.get(path)?.content?.content}
+                fallback={
+                  <div class="flex items-center justify-center h-full text-text-weak">
+                    {language.t("common.loading")}
+                    {language.t("common.loading.ellipsis")}
+                  </div>
+                }
+              >
+                {(content) => (
+                  <pre class="text-12-regular whitespace-pre-wrap font-mono">{content()}</pre>
+                )}
+              </Show>
+            </div>
+          </div>
+        )}
+      </Show>
     </div>
   )
 }

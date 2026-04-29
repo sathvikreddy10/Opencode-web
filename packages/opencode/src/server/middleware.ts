@@ -78,6 +78,8 @@ export function CorsMiddleware(opts?: { cors?: string[] }): MiddlewareHandler {
         return input
 
       if (/^https:\/\/([a-z0-9-]+\.)*opencode\.ai$/.test(input)) return input
+      // Tailscale CGNAT range (100.64.0.0/10)
+      if (/^https?:\/\/100\.(6[4-9]|[7-9][0-9]|1[0-1][0-9]|12[0-7])\./.test(input)) return input
       if (opts?.cors?.includes(input)) return input
     },
   })

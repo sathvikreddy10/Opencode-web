@@ -2,7 +2,7 @@ import type { Event } from "@opencode-ai/sdk/v2/client"
 import { createSimpleContext } from "@opencode-ai/ui/context"
 import { createGlobalEmitter } from "@solid-primitives/event-bus"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { batch, onCleanup, onMount } from "solid-js"
+import { batch, createSignal, onCleanup, onMount } from "solid-js"
 import z from "zod"
 import { createSdkForServer } from "@/utils/server"
 import { useLanguage } from "./language"
@@ -111,8 +111,10 @@ export const { use: useGlobalSDK, provider: GlobalSDKProvider } = createSimpleCo
     const HEARTBEAT_TIMEOUT_MS = 15_000
     let lastEventAt = Date.now()
     let heartbeat: ReturnType<typeof setTimeout> | undefined
+    const [connected, setConnected] = createSignal(false)
     const resetHeartbeat = () => {
       lastEventAt = Date.now()
+      if (!connected()) setConnected(true)
       if (heartbeat) clearTimeout(heartbeat)
       heartbeat = setTimeout(() => {
         attempt?.abort()
@@ -127,6 +129,7 @@ export const { use: useGlobalSDK, provider: GlobalSDKProvider } = createSimpleCo
     const start = () => {
       if (started) return run
       started = true
+      setConnected(false)
       run = (async () => {
         // oxlint-disable-next-line no-unmodified-loop-condition -- `started` is set to false by stop() which also aborts; both flags are checked to allow graceful exit
         while (!abort.signal.aborted && started) {
@@ -191,6 +194,7 @@ export const { use: useGlobalSDK, provider: GlobalSDKProvider } = createSimpleCo
                 error,
               })
             }
+            setConnected(false)
           } finally {
             abort.signal.removeEventListener("abort", onAbort)
             attempt = undefined
@@ -211,6 +215,7 @@ export const { use: useGlobalSDK, provider: GlobalSDKProvider } = createSimpleCo
       started = false
       attempt?.abort()
       clearHeartbeat()
+      setConnected(false)
     }
 
     onMount(() => {
@@ -237,6 +242,7 @@ export const { use: useGlobalSDK, provider: GlobalSDKProvider } = createSimpleCo
     return {
       url: currentServer.http.url,
       client: sdk,
+      connected,
       event: {
         on: emitter.on.bind(emitter),
         listen: emitter.listen.bind(emitter),

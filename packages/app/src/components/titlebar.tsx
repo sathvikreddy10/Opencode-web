@@ -12,6 +12,7 @@ import { usePlatform } from "@/context/platform"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
 import { useSettings } from "@/context/settings"
+import { useGlobalSDK } from "@/context/global-sdk"
 import { applyPath, backPath, forwardPath } from "./titlebar-history"
 
 type TauriDesktopWindow = {
@@ -43,6 +44,7 @@ export function Titlebar() {
   const language = useLanguage()
   const settings = useSettings()
   const theme = useTheme()
+  const globalSDK = useGlobalSDK()
   const navigate = useNavigate()
   const location = useLocation()
   const params = useParams()
@@ -179,23 +181,33 @@ export function Titlebar() {
       >
         <Show when={mac()}>
           <div class="h-full shrink-0" style={{ width: `${72 / zoom()}px` }} />
-          <div class="xl:hidden w-10 shrink-0 flex items-center justify-center">
+          <div class="xl:hidden w-11 shrink-0 flex items-center justify-center">
             <IconButton
               icon="menu"
               variant="ghost"
-              class="titlebar-icon rounded-md"
+              class="titlebar-icon rounded-md size-10"
               onClick={layout.mobileSidebar.toggle}
               aria-label={language.t("sidebar.menu.toggle")}
               aria-expanded={layout.mobileSidebar.opened()}
             />
           </div>
+          <div class="xl:hidden flex items-center">
+            <div
+              classList={{
+                "size-2 rounded-full": true,
+                "bg-icon-success-base": globalSDK.connected(),
+                "bg-icon-critical-base animate-pulse": !globalSDK.connected(),
+              }}
+              title={globalSDK.connected() ? "Connected" : "Reconnecting..."}
+            />
+          </div>
         </Show>
         <Show when={!mac()}>
-          <div class="xl:hidden w-[48px] shrink-0 flex items-center justify-center">
+          <div class="xl:hidden w-12 shrink-0 flex items-center justify-center">
             <IconButton
               icon="menu"
               variant="ghost"
-              class="titlebar-icon rounded-md"
+              class="titlebar-icon rounded-md size-10"
               onClick={layout.mobileSidebar.toggle}
               aria-label={language.t("sidebar.menu.toggle")}
               aria-expanded={layout.mobileSidebar.opened()}

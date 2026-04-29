@@ -12,7 +12,6 @@ import { usePlatform } from "@/context/platform"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
 import { useSettings } from "@/context/settings"
-import { useGlobalSDK } from "@/context/global-sdk"
 import { applyPath, backPath, forwardPath } from "./titlebar-history"
 
 type TauriDesktopWindow = {
@@ -44,7 +43,6 @@ export function Titlebar() {
   const language = useLanguage()
   const settings = useSettings()
   const theme = useTheme()
-  const globalSDK = useGlobalSDK()
   const navigate = useNavigate()
   const location = useLocation()
   const params = useParams()
@@ -189,16 +187,6 @@ export function Titlebar() {
               onClick={layout.mobileSidebar.toggle}
               aria-label={language.t("sidebar.menu.toggle")}
               aria-expanded={layout.mobileSidebar.opened()}
-            />
-          </div>
-          <div class="xl:hidden flex items-center">
-            <div
-              classList={{
-                "size-2 rounded-full": true,
-                "bg-icon-success-base": globalSDK.connected(),
-                "bg-icon-critical-base animate-pulse": !globalSDK.connected(),
-              }}
-              title={globalSDK.connected() ? "Connected" : "Reconnecting..."}
             />
           </div>
         </Show>

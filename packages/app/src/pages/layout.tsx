@@ -21,7 +21,6 @@ import { base64Encode } from "@opencode-ai/core/util/encode"
 import { decode64 } from "@/utils/base64"
 import { ResizeHandle } from "@opencode-ai/ui/resize-handle"
 import { Button } from "@opencode-ai/ui/button"
-import { Icon } from "@opencode-ai/ui/icon"
 import { IconButton } from "@opencode-ai/ui/icon-button"
 import { Tooltip } from "@opencode-ai/ui/tooltip"
 import { DropdownMenu } from "@opencode-ai/ui/dropdown-menu"
@@ -218,19 +217,11 @@ export default function Layout(props: ParentProps) {
       if (document.visibilityState !== "hidden") return
       reset()
     }
-    const visible = () => {
-      if (document.visibilityState !== "visible") return
-      const projects = layout.projects.list()
-      for (const project of projects) {
-        void globalSync.project.loadSessions(project.worktree)
-      }
-    }
     makeEventListener(window, "pointerup", stop)
     makeEventListener(window, "pointercancel", stop)
     makeEventListener(window, "blur", stop)
     makeEventListener(window, "blur", blur)
     makeEventListener(document, "visibilitychange", hide)
-    makeEventListener(document, "visibilitychange", visible)
   })
 
   const sidebarHovering = createMemo(() => !layout.sidebar.opened() && state.hoverProject !== undefined)
@@ -2445,43 +2436,7 @@ export default function Layout(props: ParentProps) {
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div class="flex flex-col h-full">
-                  <div class="flex-1 min-h-0 overflow-auto">
-                    {sidebarContent(true)}
-                  </div>
-                  <div class="shrink-0 border-t border-border-weaker-base px-3 py-2 flex items-center gap-2 bg-background-base">
-                    <div
-                      classList={{
-                        "size-2 rounded-full shrink-0": true,
-                        "bg-icon-success-base": globalSDK.connected(),
-                        "bg-icon-critical-base": !globalSDK.connected(),
-                      }}
-                      title={globalSDK.connected() ? "Connected" : "Reconnecting..."}
-                    />
-                    <span class="text-11-regular text-text-weak truncate flex-1 min-w-0">
-                      {globalSDK.url}
-                    </span>
-                    <Tooltip placement="top" value="Refresh sessions">
-                      <IconButton
-                        icon="refresh"
-                        variant="ghost"
-                        class="shrink-0 size-8"
-                        onClick={() => {
-                          const projects = layout.projects.list()
-                          for (const project of projects) {
-                            void globalSync.project.loadSessions(project.worktree)
-                          }
-                          showToast({
-                            variant: "success",
-                            icon: "circle-check",
-                            title: "Sessions refreshed",
-                          })
-                          layout.mobileSidebar.hide()
-                        }}
-                      />
-                    </Tooltip>
-                  </div>
-                </div>
+                {sidebarContent(true)}
               </nav>
             </div>
 
